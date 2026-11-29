@@ -1,5 +1,20 @@
 const $=id=>document.getElementById(id);
 const fmt=x=>Number(x).toLocaleString('ko-KR',{maximumFractionDigits:3});
+const SHEET_INFO={
+'A표_총거래표(생산자)':'국산품과 수입품을 합친 산업 간 거래 금액표입니다. 행은 파는 산업, 열은 사는 쪽(중간수요·최종수요 등)입니다. 단위: 백만원',
+'A표_수입거래표(생산자)':'총거래표 중 수입품 거래만 따로 모은 표입니다. 단위: 백만원',
+'A표_국산거래표(생산자)':'총거래표 중 국산품 거래만 따로 모은 표입니다. 총거래표 = 국산거래표 + 수입거래표입니다. 단위: 백만원',
+'총투입계수(A)':'각 산업이 생산물 1원어치를 만들 때 필요한 중간투입(국산+수입)의 비율입니다. 단위: 계수(비율, 무단위)',
+'수입투입계수(Am)':'총투입계수 중 수입품 투입 비율만 모은 표입니다. 단위: 계수(비율, 무단위)',
+'국산투입계수(Ad)':'총투입계수 중 국산품 투입 비율만 모은 표입니다. 생산유발계수를 계산하는 바탕이 됩니다. 단위: 계수(비율, 무단위)',
+'생산유발계수':'어떤 산업 생산물의 최종수요가 1단위 늘 때 모든 산업에서 직접·간접으로 유발되는 국내 생산의 크기입니다. 시뮬레이터 계산에 사용됩니다. 단위: 계수(배)',
+'수입유발계수':'어떤 산업 생산물의 최종수요가 1단위 늘 때 직접·간접으로 유발되는 수입의 크기입니다. 단위: 계수(배)',
+'부가가치유발계수':'어떤 산업 생산물의 최종수요가 1단위 늘 때 직접·간접으로 유발되는 부가가치의 크기입니다. 단위: 계수(배)',
+'최종수요 항목별 생산유발액':'최종수요 항목(소비, 투자, 수출 등)별로 유발된 생산액입니다. 항목은 열 이름에서 확인하세요. 단위: 백만원',
+'최종수요 항목별 수입유발액':'최종수요 항목별로 유발된 수입액입니다. 항목은 열 이름에서 확인하세요. 단위: 백만원',
+'최종수요 항목별 부가가치유발액':'최종수요 항목별로 유발된 부가가치액입니다. 항목은 열 이름에서 확인하세요. 단위: 백만원'
+};
+function showSheetInfo(){$('sheet-desc').textContent=SHEET_INFO[$('sheet').value]||'';}
 let worker, nextId=0, requests=new Map(), sectors=[], rowChoices=[], cells=[], basket=[], result=null;
 function text(tag,value){const e=document.createElement(tag);e.textContent=value;return e;}
 function call(type,payload){return new Promise((resolve,reject)=>{const id=++nextId;requests.set(id,{resolve,reject});worker.postMessage({id,type,payload});});}
@@ -17,7 +32,7 @@ async function load(buffer){
  }catch(e){$('status').textContent='준비 실패: '+e.message+' — 새로고침 후 재시도하세요.';}
 }
 let exploreSeq=0;
-async function explore(){const seq=++exploreSeq;try{const d=await call('explore',{sheet:$('sheet').value,row:$('row').value});if(seq!==exploreSeq)return;rowChoices=d.rows;filterRows(d.selected);cells=d.cells;$('unit').textContent=d.unit;$('explore-caption').textContent=$('sheet').value+' / 행: '+d.selected+' '+d.name;renderCells();}catch(e){$('status').textContent=e.message;}}
+async function explore(){const seq=++exploreSeq;try{const d=await call('explore',{sheet:$('sheet').value,row:$('row').value});if(seq!==exploreSeq)return;rowChoices=d.rows;filterRows(d.selected);cells=d.cells;$('unit').textContent=d.unit;showSheetInfo();$('explore-caption').textContent=$('sheet').value+' / 행: '+d.selected+' '+d.name;renderCells();}catch(e){$('status').textContent=e.message;}}
 function filterRows(selected){const q=$('row-search').value.trim();options($('row'),rowChoices.filter(r=>(r.code+' '+r.name).includes(q)));if([...$('row').options].some(o=>o.value===selected))$('row').value=selected;}
 function renderCells(){const q=$('col-search').value.trim();$('cells').replaceChildren(...cells.filter(c=>(c.code+' '+c.name).includes(q)).map(c=>{const tr=document.createElement('tr');for(const v of [c.code,c.name,c.value===null?'빈 셀':typeof c.value==='number'?fmt(c.value):c.value])tr.append(text('td',v));return tr;}));}
 $('sheet').onchange=()=>{$('row-search').value='';$('row').replaceChildren();explore();};$('row').onchange=explore;
