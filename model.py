@@ -13,22 +13,34 @@ def initialize(raw):
     wb.close()
     sheets = list(book)
     base = book['국산투입계수(Ad)']
-    codes = [str(c) for c in base[4][2:] if c is not None and str(c).isdigit() and int(str(c)) < 9000]
-    if len(codes) != 380 or len(set(codes)) != len(codes):
-        raise ValueError('이 버전은 첨부된 2023년 380부문 워크북 구조만 지원합니다.')
-    nm = {str(r[0]): str(r[1]) for r in base[6:]}
+    # 부문 코드: 머리글 행(5번째 줄)에서 '9090'(중간수요계) 열 앞까지가 산업 부문이다.
+    # 기본·소·중분류는 숫자 코드, 대분류는 A, C01처럼 문자가 섞인 코드라서 숫자 여부는 따지지 않는다.
+    codes = []
+    for c in base[4][2:]:
+        if c is None:
+            continue
+        if str(c).strip() == '9090':
+            break
+        codes.append(str(c).strip())
+    if len(codes) < 2 or len(set(codes)) != len(codes):
+        raise ValueError('부문 코드를 읽을 수 없거나 중복되어 있습니다. 투입산출표 구조를 확인하세요.')
+    nm = {str(r[0]).strip(): str(r[1]).strip() for r in base[6:]
+          if r and len(r) > 1 and r[0] is not None and r[1] is not None}
+    missing = [c for c in codes if c not in nm]
+    if missing:
+        raise ValueError('부문 이름을 찾을 수 없는 코드가 있습니다: ' + ', '.join(missing[:5]))
     names = [nm[c] for c in codes]
     def matrix(s):
         rows = book[s]
-        ri = {str(r[0]): i for i,r in enumerate(rows) if r}
-        ci = {str(c): i for i,c in enumerate(rows[4])}
+        ri = {str(r[0]).strip(): i for i,r in enumerate(rows) if r and r[0] is not None}
+        ci = {str(c).strip(): i for i,c in enumerate(rows[4]) if c is not None}
         a = np.array([[rows[ri[c]][ci[k]] for k in codes] for c in codes], dtype=float)
         if not np.isfinite(a).all(): raise ValueError(s + ': 비수치 또는 결측 데이터')
         return a
     L = matrix('생산유발계수'); M = matrix('수입유발계수'); V = matrix('부가가치유발계수')
     ad = matrix('국산투입계수(Ad)'); am = matrix('수입투입계수(Am)')
-    rows=book['총투입계수(A)']; ci={str(c):i for i,c in enumerate(rows[4])}
-    vr=next(r for r in rows if str(r[0])=='9690')
+    rows=book['총투입계수(A)']; ci={str(c).strip():i for i,c in enumerate(rows[4]) if c is not None}
+    vr=next(r for r in rows if r and r[0] is not None and str(r[0]).strip()=='9690')
     v=np.array([vr[ci[c]] for c in codes],dtype=float)
     residuals = {'생산':float(np.max(np.abs((np.eye(len(codes))-ad)@L-np.eye(len(codes))))),
                  '수입':float(np.max(np.abs(am@L-M))),
